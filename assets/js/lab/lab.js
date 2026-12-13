@@ -791,7 +791,7 @@ var Lab = (function () {
       renderer.setClearAlpha(camere ? 0 : 1);
       pavimento.visible = !camere;
       camera.clearViewOffset();
-      if (conSchermo) { plastico(true, spazio); if (M.ar) M.ar(); }
+      if (conSchermo) { plastico(true, spazio); pannelloInAR(true); if (M.ar) M.ar(); }
       else {
         arUI.hidden = true; pannelli.forEach(function (p) { p.mesh.visible = p !== menu; }); missSporche = true;
         // realtà mista nel visore: si parte dal plastico sul tavolo, perché la vasca vera (12 m) non sta in un'aula,
@@ -805,7 +805,7 @@ var Lab = (function () {
       s.addEventListener('end', function () {
         sessione = null; conSchermo = false;
         scene.background = SFONDO; renderer.setClearAlpha(1); pavimento.visible = true;
-        tavolo = false; plastico(false); arUI.hidden = true;
+        tavolo = false; plastico(false); pannelloInAR(false); arUI.hidden = true;
         attivaMenu(false);
         pannelli.forEach(function (p) { p.mesh.visible = false; });
         controller.forEach(function (c) { c.userData.presa = null; c.userData.conGrip = false; });
@@ -929,7 +929,7 @@ var Lab = (function () {
     var ricordata = (prefLab.schede || {})[M.id];
     scegliScheda(ordineS.indexOf(ricordata) >= 0 ? ricordata : 'Situazione', true);
     aggiornaSchede();
-    setInterval(function () { if (!document.body.classList.contains('immersivo')) aggiornaSchede(); }, 400);   // anche quando cambia solo il pannello (pannello essenziale, un modo)
+    setInterval(function () { if (!document.body.classList.contains('immersivo') || pannello.classList.contains('in-ar')) aggiornaSchede(); }, 400);   // anche quando cambia solo il pannello (pannello essenziale, un modo)
   }
   function scegliScheda(k, inizio) {
     schedaDOM = k;
@@ -942,7 +942,7 @@ var Lab = (function () {
     if (!inizio) {
       prefLab.schede = prefLab.schede || {}; prefLab.schede[M.id] = k; salvaPreferenze();
       var barra = pannello.querySelector('.schede'); if (barra && pannello.scrollTop > barra.offsetTop) pannello.scrollTop = barra.offsetTop - 8;
-      ridimensiona();
+      if (!renderer.xr.isPresenting) ridimensiona();
     }
     sporco = true;          // i grafici della scheda si ridisegnano con la loro misura vera
   }
@@ -1105,6 +1105,62 @@ var Lab = (function () {
     if (document.activeElement !== c.n) c.n.value = c.r.value;
     var fuori = parseFloat(c.r.value) > c.max0 + 1e-9;
     c.n.classList.toggle('fuori', fuori); c.nota.hidden = !fuori;
+  }
+
+  /* ---------- «Vedi nella stanza» sul telefono: il pannello a schede diventa una finestra volante ----------
+     Nella realtà aumentata del telefono si vede solo lo strato sopra la fotocamera (dom-overlay, #ar-ui):
+     il pannello vero, con tutte le schede e i grafici, ci viene spostato dentro. Si trascina per la barra,
+     «Riduci» lascia solo la barra, ⤢ lo fa grande quasi quanto lo schermo, «Esci» chiude la realtà aumentata. */
+  var postoPannello = null, testaAR = null, primaAR = null;
+  function tieniInVista() {
+    var r = pannello.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
+    pannello.style.left = clamp(r.left, 120 - r.width, W - 120) + 'px';
+    pannello.style.top = clamp(r.top, 4, H - 56) + 'px';
+  }
+  function creaTestaAR() {
+    testaAR = document.createElement('div'); testaAR.className = 'ar-maniglia';
+    testaAR.innerHTML = '<span class="presa" aria-hidden="true">⠿</span><strong>' + M.titolo + '</strong>'
+      + '<button type="button" data-ar="grande" title="Finestra più grande o più piccola" aria-label="Finestra più grande o più piccola">⤢</button>'
+      + '<button type="button" data-ar="riduci">Riduci</button><button type="button" data-ar="esci" class="esci">Esci</button>';
+    testaAR.querySelector('[data-ar=riduci]').addEventListener('click', function (e) {
+      var r = pannello.classList.toggle('ridotto-ar'); e.currentTarget.textContent = r ? 'Apri' : 'Riduci'; tieniInVista();
+    });
+    testaAR.querySelector('[data-ar=grande]').addEventListener('click', function () { pannello.classList.toggle('grande-ar'); tieniInVista(); });
+    testaAR.querySelector('[data-ar=esci]').addEventListener('click', function () { esci(); });
+    var presa = null;
+    testaAR.addEventListener('pointerdown', function (e) {
+      if (e.target.closest('button')) return;
+      var r = pannello.getBoundingClientRect(); presa = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top };
+      try { testaAR.setPointerCapture(e.pointerId); } catch (err) { /* eventi simulati */ }
+      e.preventDefault();
+    });
+    testaAR.addEventListener('pointermove', function (e) {
+      if (!presa || presa.id !== e.pointerId) return;
+      pannello.style.left = (e.clientX - presa.dx) + 'px'; pannello.style.top = (e.clientY - presa.dy) + 'px';
+      tieniInVista();
+    });
+    function lascia(e) { if (presa && presa.id === e.pointerId) presa = null; }
+    testaAR.addEventListener('pointerup', lascia); testaAR.addEventListener('pointercancel', lascia);
+  }
+  function pannelloInAR(on) {
+    if (on && !postoPannello) {
+      if (!testaAR) creaTestaAR();
+      primaAR = { via: pannello.classList.contains('via'), chiuso: pannello.classList.contains('chiuso') };
+      postoPannello = document.createComment('posto del pannello');
+      pannello.parentNode.insertBefore(postoPannello, pannello);
+      pannello.insertBefore(testaAR, pannello.firstChild);
+      pannello.classList.remove('via', 'chiuso'); pannello.classList.add('in-ar');
+      arUI.classList.add('con-pannello'); arUI.appendChild(pannello);
+      pannello.style.left = '8px'; pannello.style.top = 'calc(8px + env(safe-area-inset-top))';
+      sporco = true;
+    } else if (!on && postoPannello) {
+      postoPannello.parentNode.insertBefore(pannello, postoPannello); postoPannello.remove(); postoPannello = null;
+      if (testaAR.parentNode) testaAR.remove();
+      pannello.classList.remove('in-ar', 'ridotto-ar', 'grande-ar'); arUI.classList.remove('con-pannello');
+      pannello.classList.toggle('via', primaAR.via); pannello.classList.toggle('chiuso', primaAR.chiuso);
+      pannello.style.left = pannello.style.top = '';
+      testaAR.querySelector('[data-ar=riduci]').textContent = 'Riduci';
+    }
   }
 
   /* ---------- menù volante (realtà mista nel visore) ----------
@@ -1581,6 +1637,10 @@ var Lab = (function () {
       orbita.r = 3.6; orbita.pitch = 0.05; orbita.yaw = 0; orbita.bersaglio.set(0, 1.25, -1.0);
       setInterval(function () { pComandi.disegna(pComandi); pGrafico.disegna(pGrafico); if (pMissioni) pMissioni.disegna(pMissioni); }, 250);
     }
+    if (location.hash === '#ar') {            // per controllare «Vedi nella stanza» senza telefono: il pannello sopra la «fotocamera»
+      arUI.hidden = false; document.body.classList.add('immersivo'); pannelloInAR(true);
+      window.provaAR = { esci: function () { pannelloInAR(false); arUI.hidden = true; document.body.classList.remove('immersivo'); } };
+    }
     if (location.hash === '#menu') {          // per controllare il menù volante senza visore
       document.body.classList.add('immersivo');   // come nel visore: le schede dello schermo non nascondono niente
       pGrafico.mesh.visible = true; attivaMenu(true); posaMenu = 0;
@@ -1605,7 +1665,8 @@ var Lab = (function () {
       avanzaVolo(dt);
       if (sporco) {
         M.scena();
-        if (!vr) { M.dom(); caselle.forEach(allinea); aggiornaSchede(); } else if (conSchermo && M.ar) M.ar();
+        if (!vr) { M.dom(); caselle.forEach(allinea); aggiornaSchede(); }
+        else if (conSchermo) { M.dom(); caselle.forEach(allinea); aggiornaSchede(); if (M.ar) M.ar(); }   // telefono: il pannello è sopra la fotocamera
         else if (menuAttivo) { M.dom(); caselle.forEach(allinea); }       // il menù volante legge i valori dal pannello
         sporco = false; pannelliSporchi = true;
       }
