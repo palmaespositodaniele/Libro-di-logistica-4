@@ -103,6 +103,13 @@ Revisione del 13 dicembre (laboratorio):
   - **Prova:** tocco su un peso = mossa seguente, sul pendolo = lettura.
   - **Idrostatiche:** tocco = scala dei pescaggi più vicina.
 - Suggerimenti in basso e nella guida (`M.tocchi`). Da provare sul PICO con i controller.
+- **Menù volante in realtà mista** (`lab.js`, «menù volante»):
+  - Legge il pannello della pagina così com'è (`leggiPannello`): una scheda per ogni titolo h2, più «Situazione» (valori e riquadri), «Missioni» e «Visore e plastico».
+  - Ci sono tutti i comandi: pulsanti, cursori (barra da scorrere, − e + che si ripetono, il + va oltre il fondo scala dove c'è la casella «oltre»), scelte con ◂ ▸ e caselle di spunta. Le note e le spiegazioni restano solo sullo schermo.
+  - Il menù si prende per la barra in alto (grilletto) o con il tasto laterale; la levetta lo avvicina o lo allontana; il tasto A o X lo richiama. «Riduci» lascia solo la barra. Il grafico è appeso a sinistra e si può nascondere.
+  - Il plastico si sposta col tasto laterale fuori dal menù; dal menù lo si ingrandisce, rimpicciolisce, alza, abbassa, avvicina, allontana e ruota (`pl`).
+  - Dal 2026-12-13 anche in VR (al posto dei pannelli fissi); il tasto laterale non cambia più la scala: lo si fa dalla scheda «Visore e plastico». Prova senza visore: `laboratorio.html?m=…#menu` (`window.menuProva`).
+  - Corretto anche un errore: nel visore, lasciando il grilletto dopo aver preso la nave, `selectend` cercava `presa.az.fine`.
 
 ## Da fare
 
@@ -112,3 +119,8 @@ Revisione del 13 dicembre (laboratorio):
 - [x] Lezione 10 (modulo e capitolo).
 - [ ] Prova sui visori PICO e sul telefono.
 - [ ] Copia «Sito da caricare» quando il libro è pronto da pubblicare.
+- **Schede nel pannello dello schermo** (`preparaSchede` in `lab.js`):
+  - Lo stato e la frase restano fissi in alto; sotto c'è una fila di schede: Situazione (valori e blocchi senza titolo), Missioni, una per ogni titolo h2, Approfondimenti (i `details`).
+  - Si vede una scheda alla volta (classe `fuori-scheda`, solo fuori dal visore); l'ultima scelta resta salvata per ogni modulo in `libroNave4.lab`.
+  - Una scheda con tutti i blocchi nascosti sparisce; se era aperta si passa a quella appena comparsa (per esempio un altro caso nei carichi deformabili).
+  - Sul telefono le schede scorrono in orizzontale. «Pannello essenziale» e «Nascondi» restano.
